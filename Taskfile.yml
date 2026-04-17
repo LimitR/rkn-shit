@@ -1,0 +1,30 @@
+version: "3"
+
+tasks:
+  build:
+    desc: "Build and sign release APK"
+    dir: cmd
+    cmds:
+      # fyne package auto-increments Build and rewrites FyneApp.toml,
+      # dropping everything it doesn't understand — including [android].
+      # Inject it here so fyne package reads it before overwriting the file.
+      - |
+        grep -q '\[android\]' FyneApp.toml || cat >> FyneApp.toml << 'EOF'
+
+        [android]
+          Permissions = [
+            "RECORD_AUDIO",
+            "MODIFY_AUDIO_SETTINGS",
+            "INTERNET",
+            "ACCESS_NETWORK_STATE",
+            "ACCESS_WIFI_STATE",
+          ]
+        EOF
+      - fyne package --target android/arm64 --app-id ru.rknshit.phone --name rknshit-phone_v1 --release --tags nolibopusfile
+      - apksigner sign --ks ../rknshit-release.keystore --ks-key-alias rknshit --ks-pass pass:rknshit123 --key-pass pass:rknshit123 --out rknshit_phone_v1.apk rknshit_phone_v1.apk
+
+  verify-permissions:
+    desc: "Check that RECORD_AUDIO is declared in the built APK"
+    dir: cmd
+    cmds:
+      - aapt dump permissions rknshit_phone_v47.apk | grep -E "RECORD_AUDIO|INTERNET"

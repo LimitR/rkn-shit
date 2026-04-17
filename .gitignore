@@ -1,0 +1,33 @@
+# ── Built APKs and signing artifacts ─────────────────────────────────────────
+cmd/*.apk
+cmd/*.apk.idsig
+cmd/*.tar.xz
+
+# ── fyne-cross build cache ────────────────────────────────────────────────────
+fyne-cross/
+cmd/fyne-cross/
+
+# ── Android release keystore — NEVER commit signing keys ─────────────────────
+*.keystore
+*.jks
+
+# ── Archives ──────────────────────────────────────────────────────────────────
+*.tar.gz
+*.zip
+
+# ── Go toolchain ──────────────────────────────────────────────────────────────
+vendor/
+
+# ── IDE and editor ────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ── OS noise ──────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Claude Code session data ──────────────────────────────────────────────────
+.claude/

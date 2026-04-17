@@ -1,0 +1,17 @@
+[Details]
+  Icon = "Icon.png"
+  Name = "rknshit-phone"
+  ID = "ru.rknshit.phone"
+  Version = "0.1.0"
+  Build = 1
+
+[android]
+  # RECORD_AUDIO — microphone access
+  # INTERNET / ACCESS_NETWORK_STATE — for TURN/WebRTC
+  Permissions = [
+    "RECORD_AUDIO",
+    "MODIFY_AUDIO_SETTINGS",
+    "INTERNET",
+    "ACCESS_NETWORK_STATE",
+    "ACCESS_WIFI_STATE",
+  ]
