@@ -24,7 +24,7 @@ import (
 )
 
 // chatStore is a package-level singleton so the screen can be rebuilt without
-// reopening the DB on every tab switch.
+// reopening the DB on every tab switch or language change.
 var chatStore *chat.Store
 
 func initChatStore(dataDir string) {
@@ -91,7 +91,11 @@ func makeBubble(m chat.Message, w fyne.Window) fyne.CanvasObject {
 		}
 		contentWidget = lbl
 		onTap = func() {
-			fyne.CurrentApp().Clipboard().SetContent(m.Plaintext)
+			content := m.Token
+			if content == "" {
+				content = m.Plaintext
+			}
+			fyne.CurrentApp().Clipboard().SetContent(content)
 		}
 	}
 
@@ -120,7 +124,7 @@ func makeBubble(m chat.Message, w fyne.Window) fyne.CanvasObject {
 // makeImageWidget renders the image inline or a placeholder if the file is gone.
 func makeImageWidget(m chat.Message) fyne.CanvasObject {
 	if m.MediaPath == "" {
-		l := widget.NewLabel("📎 Image (unavailable)")
+		l := widget.NewLabel(T("chat.image_unavailable"))
 		l.Importance = widget.LowImportance
 		return l
 	}
@@ -137,7 +141,7 @@ func makeChatScreen(w fyne.Window, dataDir string) fyne.CanvasObject {
 
 	// ── Contact selector ──────────────────────────────────────────────────────
 	contactSelect := widget.NewSelect([]string{}, nil)
-	contactSelect.PlaceHolder = "Select contact…"
+	contactSelect.PlaceHolder = T("chat.select_contact")
 
 	var messages []chat.Message
 	msgBox := container.NewVBox()
@@ -196,18 +200,17 @@ func makeChatScreen(w fyne.Window, dataDir string) fyne.CanvasObject {
 	}
 
 	// ── Delete history ────────────────────────────────────────────────────────
-	deleteBtn := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+	deleteBtn := widget.NewButtonWithIcon(T("chat.delete_btn"), theme.DeleteIcon(), func() {
 		contact := contactSelect.Selected
 		if contact == "" {
 			return
 		}
-		dialog.ShowConfirm("Delete history",
-			fmt.Sprintf("Delete all messages with %s?", contact),
+		dialog.ShowConfirm(T("chat.delete_title"),
+			fmt.Sprintf(T("chat.delete_confirm"), contact),
 			func(ok bool) {
 				if !ok || chatStore == nil {
 					return
 				}
-				// Collect image file paths before removing DB records.
 				paths, err := chatStore.MediaPaths(contact)
 				if err != nil {
 					log.Printf("chat: media paths: %v", err)
@@ -244,10 +247,10 @@ func makeChatScreen(w fyne.Window, dataDir string) fyne.CanvasObject {
 	}
 
 	// ── Send image button ─────────────────────────────────────────────────────
-	sendImageBtn := widget.NewButtonWithIcon("", theme.FileImageIcon(), func() {
+	sendImageBtn := widget.NewButtonWithIcon(T("chat.photo_btn"), theme.FileImageIcon(), func() {
 		contact := contactSelect.Selected
 		if contact == "" {
-			dialog.ShowError(errorf("select a contact first"), w)
+			dialog.ShowError(errorf(T("chat.err_select")), w)
 			return
 		}
 
@@ -263,15 +266,14 @@ func makeChatScreen(w fyne.Window, dataDir string) fyne.CanvasObject {
 				return
 			}
 
-			// Encrypt original bytes → pack into PNG container.
 			encPNG, err := chat.EncryptImageForContact(rawData, contact)
 			if err != nil {
 				dialog.ShowError(err, w)
 				return
 			}
 
-			// Save original image locally (original format) for display.
-			ext := filepath.Ext(r.URI().Name())
+			origName := r.URI().Name()
+			ext := filepath.Ext(origName)
 			if ext == "" {
 				ext = chat.SniffExtension(rawData)
 			}
@@ -286,39 +288,44 @@ func makeChatScreen(w fyne.Window, dataDir string) fyne.CanvasObject {
 					Contact:   contact,
 					Direction: chat.Sent,
 					Timestamp: time.Now(),
-					Plaintext: "📎 Image",
+					Plaintext: T("chat.image_label"),
 					Kind:      chat.KindImage,
 					MediaPath: localPath,
 				})
 			}
 			loadMessages(contact)
 
-			// Offer to export the encrypted PNG so the user can share it.
-			saveFd := dialog.NewFileSave(func(wc fyne.URIWriteCloser, saveErr error) {
-				if saveErr != nil || wc == nil {
-					return
-				}
-				defer wc.Close()
-				if _, writeErr := wc.Write(encPNG); writeErr != nil {
-					log.Printf("chat: write encrypted png: %v", writeErr)
-				}
-			}, w)
-			saveFd.SetFileName("image_encrypted.png")
-			saveFd.Show()
+			// Save encrypted PNG with derived name and copy its path to clipboard.
+			baseName := strings.TrimSuffix(origName, filepath.Ext(origName))
+			if baseName == "" {
+				baseName = fmt.Sprintf("%d", time.Now().UnixNano())
+			}
+			encPath, err := saveLocalFile(encPNG, "_enc.png", "")
+			if err != nil {
+				dialog.ShowError(err, w)
+				return
+			}
+			namedPath := filepath.Join(imgDir, baseName+"_enc.png")
+			if renameErr := os.Rename(encPath, namedPath); renameErr == nil {
+				encPath = namedPath
+			}
+			fyne.CurrentApp().Clipboard().SetContent(encPath)
+			dialog.ShowInformation(T("chat.encrypted"), fmt.Sprintf(T("chat.file_saved"), encPath), w)
 		}, w)
 
 		fd.SetFilter(storage.NewExtensionFileFilter(
 			[]string{".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"},
 		))
+		fd.Resize(fyne.NewSize(600, 420))
 		fd.Show()
 	})
 	sendImageBtn.Importance = widget.MediumImportance
 
 	// ── Receive image button ──────────────────────────────────────────────────
-	receiveImageBtn := widget.NewButtonWithIcon("Receive image", theme.DownloadIcon(), func() {
+	receiveImageBtn := widget.NewButtonWithIcon(T("chat.receive_photo"), theme.DownloadIcon(), func() {
 		contact := contactSelect.Selected
 		if contact == "" {
-			dialog.ShowError(errorf("select a contact first"), w)
+			dialog.ShowError(errorf(T("chat.err_select")), w)
 			return
 		}
 
@@ -352,7 +359,7 @@ func makeChatScreen(w fyne.Window, dataDir string) fyne.CanvasObject {
 					Contact:   contact,
 					Direction: chat.Received,
 					Timestamp: time.Now(),
-					Plaintext: "📎 Image",
+					Plaintext: T("chat.image_label"),
 					Kind:      chat.KindImage,
 					MediaPath: localPath,
 				})
@@ -361,12 +368,13 @@ func makeChatScreen(w fyne.Window, dataDir string) fyne.CanvasObject {
 		}, w)
 
 		fd.SetFilter(storage.NewExtensionFileFilter([]string{".png"}))
+		fd.Resize(fyne.NewSize(600, 420))
 		fd.Show()
 	})
 
 	// ── Text compose area ─────────────────────────────────────────────────────
 	composeEntry := widget.NewEntry()
-	composeEntry.SetPlaceHolder("Type a message…")
+	composeEntry.SetPlaceHolder(T("chat.type_msg"))
 
 	var doSend func()
 	composeEntry.OnSubmitted = func(_ string) { doSend() }
@@ -377,7 +385,7 @@ func makeChatScreen(w fyne.Window, dataDir string) fyne.CanvasObject {
 	doSend = func() {
 		contact := contactSelect.Selected
 		if contact == "" {
-			dialog.ShowError(errorf("select a contact first"), w)
+			dialog.ShowError(errorf(T("chat.err_select")), w)
 			return
 		}
 		text := strings.TrimSpace(composeEntry.Text)
@@ -401,20 +409,20 @@ func makeChatScreen(w fyne.Window, dataDir string) fyne.CanvasObject {
 		}
 		composeEntry.SetText("")
 		loadMessages(contact)
-		dialog.ShowInformation("Copied", "Encrypted token copied to clipboard.\nSend it to your contact via any channel.", w)
+		dialog.ShowInformation(T("chat.copied"), T("chat.token_copied"), w)
 	}
 	sendBtn.OnTapped = doSend
 
 	// ── Receive / paste text ──────────────────────────────────────────────────
-	pasteDecryptBtn := widget.NewButtonWithIcon("Paste & decrypt", theme.ContentPasteIcon(), func() {
+	pasteDecryptBtn := widget.NewButtonWithIcon(T("chat.paste_decrypt"), theme.ContentPasteIcon(), func() {
 		contact := contactSelect.Selected
 		if contact == "" {
-			dialog.ShowError(errorf("select a contact first"), w)
+			dialog.ShowError(errorf(T("chat.err_select")), w)
 			return
 		}
 		token := strings.TrimSpace(fyne.CurrentApp().Clipboard().Content())
 		if token == "" {
-			dialog.ShowError(errorf("clipboard is empty"), w)
+			dialog.ShowError(errorf(T("chat.err_clipboard")), w)
 			return
 		}
 		plain, err := chat.DecryptFromContact(token, contact)
@@ -436,17 +444,18 @@ func makeChatScreen(w fyne.Window, dataDir string) fyne.CanvasObject {
 
 	// ── Layout ────────────────────────────────────────────────────────────────
 	topBar := container.NewBorder(nil, nil,
-		widget.NewLabel("To:"),
+		widget.NewLabel(T("chat.to")),
 		deleteBtn,
 		contactSelect,
 	)
 
 	composeRow := container.NewBorder(nil, nil, sendImageBtn, sendBtn, composeEntry)
+	actionRow := container.NewGridWithColumns(2, pasteDecryptBtn, receiveImageBtn)
 
 	bottomBar := container.NewVBox(
 		widget.NewSeparator(),
-		container.NewGridWithColumns(2, pasteDecryptBtn, receiveImageBtn),
-		composeRow,
+		container.NewPadded(actionRow),
+		container.NewPadded(composeRow),
 	)
 
 	return container.NewBorder(topBar, bottomBar, nil, nil, msgScroll)

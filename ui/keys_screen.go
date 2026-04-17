@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"fmt"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
@@ -10,12 +12,30 @@ import (
 	"rknshit-phone/internal/keys"
 )
 
-func makeKeysScreen(w fyne.Window) fyne.CanvasObject {
-	scroll := container.NewVScroll(container.NewVBox(
+func makeKeysScreen(w fyne.Window, prefs fyne.Preferences, rebuild func()) fyne.CanvasObject {
+	// ── Language toggle ───────────────────────────────────────────────────────
+	langToggle := widget.NewButton(T("lang.switch_to"), func() {
+		if currentLang == langRU {
+			setLang(langEN, prefs)
+		} else {
+			setLang(langRU, prefs)
+		}
+		rebuild()
+	})
+	langToggle.Importance = widget.LowImportance
+
+	langRow := container.NewBorder(nil, nil,
+		widget.NewLabel(T("lang.label")+":"),
+		langToggle,
+		nil,
+	)
+
+	return container.NewVScroll(container.NewVBox(
+		container.NewPadded(langRow),
+		widget.NewSeparator(),
 		makeX25519Section(w),
 		makeRSASection(w),
 	))
-	return scroll
 }
 
 // ── X25519 section (Telemost calls) ──────────────────────────────────────────
@@ -27,9 +47,9 @@ func makeX25519Section(w fyne.Window) fyne.CanvasObject {
 
 	setStatus := func(hasKey bool) {
 		if hasKey {
-			statusLabel.SetText("Key present")
+			statusLabel.SetText(T("keys.key_present"))
 		} else {
-			statusLabel.SetText("No key — generate one below")
+			statusLabel.SetText(T("keys.no_key"))
 		}
 	}
 
@@ -45,7 +65,7 @@ func makeX25519Section(w fyne.Window) fyne.CanvasObject {
 	}
 	loadX25519()
 
-	generateBtn := widget.NewButtonWithIcon("Generate X25519 key", theme.DocumentCreateIcon(), func() {
+	generateBtn := widget.NewButtonWithIcon(T("keys.gen_x25519_btn"), theme.DocumentCreateIcon(), func() {
 		do := func() {
 			priv, pub, err := keys.GenerateX25519Pair()
 			if err != nil {
@@ -57,44 +77,43 @@ func makeX25519Section(w fyne.Window) fyne.CanvasObject {
 				return
 			}
 			loadX25519()
-			dialog.ShowInformation("Done", "X25519 key pair generated.\nShare your public key with contacts.", w)
+			dialog.ShowInformation(T("keys.done"), T("keys.x25519_done"), w)
 		}
-		msg := "Generate a new X25519 key pair?\nShare the public key with each contact."
+		msg := T("keys.x25519_gen_new")
 		if keys.HasX25519Pair() {
-			msg = "Replace X25519 key pair?\nThis will break existing shared keys with all contacts."
+			msg = T("keys.x25519_gen_replace")
 		}
-		dialog.ShowConfirm("Generate X25519 key", msg, func(ok bool) {
+		dialog.ShowConfirm(T("keys.gen_x25519_btn"), msg, func(ok bool) {
 			if ok {
 				do()
 			}
 		}, w)
 	})
 
-	copyBtn := widget.NewButtonWithIcon("Copy public key", theme.ContentCopyIcon(), func() {
+	copyBtn := widget.NewButtonWithIcon(T("keys.copy_pub_btn"), theme.ContentCopyIcon(), func() {
 		pub, err := keys.LoadX25519PublicKey()
 		if err != nil {
 			dialog.ShowError(err, w)
 			return
 		}
 		fyne.CurrentApp().Clipboard().SetContent(pub)
-		dialog.ShowInformation("Copied", "X25519 public key copied.\nShare it with your Telemost contacts.", w)
+		dialog.ShowInformation(T("keys.copied"), T("keys.x25519_copied"), w)
 	})
 
-	// X25519 contacts list
 	x25519ContactList, _ := makeContactList(w,
 		keys.LoadX25519Contacts,
 		func(name, key string) error { return keys.SaveX25519Contact(name, key) },
 		keys.RemoveX25519Contact,
-		"Paste their X25519 public key (base64) here",
+		T("keys.x25519_key_placeholder"),
 		nil,
 	)
 
-	return widget.NewCard("X25519 — Telemost calls", "", container.NewVBox(
+	return widget.NewCard(T("keys.x25519_card"), "", container.NewVBox(
 		statusLabel,
 		pubKeyLabel,
 		container.NewGridWithColumns(2, generateBtn, copyBtn),
 		widget.NewSeparator(),
-		widget.NewLabel("Contacts:"),
+		widget.NewLabel(T("keys.contacts")),
 		x25519ContactList,
 	))
 }
@@ -106,31 +125,30 @@ func makeRSASection(w fyne.Window) fyne.CanvasObject {
 	fingerprintLabel := widget.NewLabel("")
 	fingerprintLabel.Wrapping = fyne.TextWrapBreak
 
-	// Progress spinner shown during slow RSA-4096 generation.
 	spinner := widget.NewProgressBarInfinite()
 	spinner.Hide()
 
-	generateBtn := widget.NewButtonWithIcon("Generate RSA-4096 key", theme.DocumentCreateIcon(), nil)
-	copyPubBtn := widget.NewButtonWithIcon("Copy public key", theme.ContentCopyIcon(), func() {
+	generateBtn := widget.NewButtonWithIcon(T("keys.gen_rsa_btn"), theme.DocumentCreateIcon(), nil)
+	copyPubBtn := widget.NewButtonWithIcon(T("keys.copy_pub_btn"), theme.ContentCopyIcon(), func() {
 		pub, err := keys.LoadPublicKey()
 		if err != nil {
 			dialog.ShowError(err, w)
 			return
 		}
 		fyne.CurrentApp().Clipboard().SetContent(pub)
-		dialog.ShowInformation("Copied", "RSA public key copied.", w)
+		dialog.ShowInformation(T("keys.copied"), T("keys.rsa_copied"), w)
 	})
 
 	loadOwnKey := func() {
 		pub, err := keys.LoadPublicKey()
 		if err != nil {
-			statusLabel.SetText("No key — generate one below")
+			statusLabel.SetText(T("keys.no_key"))
 			fingerprintLabel.SetText("")
 			return
 		}
-		statusLabel.SetText("Key present")
+		statusLabel.SetText(T("keys.key_present"))
 		fp, _ := keys.Fingerprint(pub)
-		fingerprintLabel.SetText("Fingerprint:\n" + fp)
+		fingerprintLabel.SetText(T("keys.fingerprint") + fp)
 	}
 	loadOwnKey()
 
@@ -138,7 +156,7 @@ func makeRSASection(w fyne.Window) fyne.CanvasObject {
 		spinner.Show()
 		generateBtn.Disable()
 		copyPubBtn.Disable()
-		statusLabel.SetText("Generating…")
+		statusLabel.SetText(T("keys.generating"))
 		fingerprintLabel.SetText("")
 
 		go func() {
@@ -158,17 +176,17 @@ func makeRSASection(w fyne.Window) fyne.CanvasObject {
 					return
 				}
 				loadOwnKey()
-				dialog.ShowInformation("Done", "New RSA-4096 key pair generated and saved.", w)
+				dialog.ShowInformation(T("keys.done"), T("keys.rsa_done"), w)
 			})
 		}()
 	}
 
 	generateBtn.OnTapped = func() {
-		msg := "Generate a new RSA-4096 key pair?\nThis takes a few seconds."
+		msg := T("keys.rsa_gen_new")
 		if keys.HasKeyPair() {
-			msg = "Replace RSA-4096 key pair?\nVK contacts with your old key won't be able to reach you."
+			msg = T("keys.rsa_gen_replace")
 		}
-		dialog.ShowConfirm("Generate RSA-4096 key", msg, func(ok bool) {
+		dialog.ShowConfirm(T("keys.gen_rsa_btn"), msg, func(ok bool) {
 			if ok {
 				doGenerate()
 			}
@@ -179,20 +197,20 @@ func makeRSASection(w fyne.Window) fyne.CanvasObject {
 		keys.LoadContacts,
 		func(name, key string) error { return keys.SaveContact(name, key) },
 		keys.RemoveContact,
-		"Paste their RSA public key PEM here",
+		T("keys.rsa_key_placeholder"),
 		func(name string, contacts map[string]string) string {
 			fp, _ := keys.Fingerprint(contacts[name])
 			return fp
 		},
 	)
 
-	return widget.NewCard("RSA-4096 — VK calls", "", container.NewVBox(
+	return widget.NewCard(T("keys.rsa_card"), "", container.NewVBox(
 		statusLabel,
 		fingerprintLabel,
 		spinner,
 		container.NewGridWithColumns(2, generateBtn, copyPubBtn),
 		widget.NewSeparator(),
-		widget.NewLabel("Contacts:"),
+		widget.NewLabel(T("keys.contacts")),
 		rsaContactList,
 	))
 }
@@ -254,28 +272,28 @@ func makeContactList(
 		}
 	}
 
-	addBtn := widget.NewButtonWithIcon("Add contact", theme.ContentAddIcon(), func() {
+	addBtn := widget.NewButtonWithIcon(T("keys.add_contact_btn"), theme.ContentAddIcon(), func() {
 		nameEntry := widget.NewEntry()
-		nameEntry.SetPlaceHolder("Contact name")
+		nameEntry.SetPlaceHolder(T("keys.add_dlg_name"))
 		keyEntry := widget.NewMultiLineEntry()
 		keyEntry.SetPlaceHolder(keyPlaceholder)
 		keyEntry.Wrapping = fyne.TextWrapBreak
 
-		pasteKeyBtn := widget.NewButtonWithIcon("Paste key", theme.ContentPasteIcon(), func() {
+		pasteKeyBtn := widget.NewButtonWithIcon(T("keys.paste_key_btn"), theme.ContentPasteIcon(), func() {
 			keyEntry.SetText(fyne.CurrentApp().Clipboard().Content())
 		})
 
 		form := container.NewVBox(
-			widget.NewLabel("Name:"), nameEntry,
-			widget.NewLabel("Key:"),
+			widget.NewLabel(T("keys.add_dlg_name")), nameEntry,
+			widget.NewLabel(T("keys.add_dlg_key")),
 			container.NewBorder(nil, nil, nil, pasteKeyBtn, keyEntry),
 		)
-		dialog.ShowCustomConfirm("Add contact", "Add", "Cancel", form, func(ok bool) {
+		dialog.ShowCustomConfirm(T("keys.add_title"), T("keys.add_confirm"), T("keys.add_cancel"), form, func(ok bool) {
 			if !ok {
 				return
 			}
 			if nameEntry.Text == "" || keyEntry.Text == "" {
-				dialog.ShowError(errorf("name and key are required"), w)
+				dialog.ShowError(errorf(T("keys.err_name_key")), w)
 				return
 			}
 			if err := save(nameEntry.Text, keyEntry.Text); err != nil {
@@ -286,28 +304,33 @@ func makeContactList(
 		}, w)
 	})
 
-	deleteBtn := widget.NewButtonWithIcon("Delete", theme.DeleteIcon(), func() {
+	deleteBtn := widget.NewButtonWithIcon(T("keys.delete_btn"), theme.DeleteIcon(), func() {
 		if selectedContact == "" {
-			dialog.ShowInformation("No selection", "Select a contact first.", w)
+			dialog.ShowInformation(T("keys.no_selection_title"), T("keys.no_selection_msg"), w)
 			return
 		}
 		name := selectedContact
-		dialog.ShowConfirm("Delete contact", "Delete "+name+"?", func(ok bool) {
-			if !ok {
-				return
-			}
-			if err := remove(name); err != nil {
-				dialog.ShowError(err, w)
-				return
-			}
-			selectedContact = ""
-			refresh()
-		}, w)
+		dialog.ShowConfirm(T("keys.delete_contact_title"),
+			fmt.Sprintf(T("keys.delete_contact_confirm"), name),
+			func(ok bool) {
+				if !ok {
+					return
+				}
+				if err := remove(name); err != nil {
+					dialog.ShowError(err, w)
+					return
+				}
+				selectedContact = ""
+				refresh()
+			}, w)
 	})
 	deleteBtn.Importance = widget.DangerImportance
 
+	listScroll := container.NewVScroll(contactList)
+	listScroll.SetMinSize(fyne.NewSize(0, 180))
+
 	box := container.NewVBox(
-		contactList,
+		listScroll,
 		container.NewGridWithColumns(2, addBtn, deleteBtn),
 	)
 	return box, refresh

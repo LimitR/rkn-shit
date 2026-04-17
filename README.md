@@ -18,6 +18,17 @@
 
 ---
 
+<table align="center">
+  <tr>
+    <td align="center"><img src=".github/call.png" width="180" alt="Call screen"/><br/><sub>Звонок / Call</sub></td>
+    <td align="center"><img src=".github/messages.png" width="180" alt="Messages screen"/><br/><sub>Чат / Messages</sub></td>
+    <td align="center"><img src=".github/stego.png" width="180" alt="Stego screen"/><br/><sub>Стего / Stego</sub></td>
+    <td align="center"><img src=".github/keys.png" width="180" alt="Keys screen"/><br/><sub>Ключи / Keys</sub></td>
+  </tr>
+</table>
+
+---
+
 <details open>
 <summary><b>🇷🇺 Русский</b></summary>
 

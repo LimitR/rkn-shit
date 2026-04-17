@@ -16,10 +16,10 @@ import (
 func makeHomeScreen(w fyne.Window, onCallStart func(cfg call.Config)) fyne.CanvasObject {
 	// ── Link input ────────────────────────────────────────────────────────────
 	linkEntry := widget.NewEntry()
-	linkEntry.SetPlaceHolder("Paste VK or Telemost call link…")
+	linkEntry.SetPlaceHolder(T("home.link_placeholder"))
 	linkEntry.Wrapping = fyne.TextWrapBreak
 
-	pasteBtn := widget.NewButtonWithIcon("", theme.ContentPasteIcon(), func() {
+	pasteBtn := widget.NewButtonWithIcon(T("home.paste_btn"), theme.ContentPasteIcon(), func() {
 		linkEntry.SetText(fyne.CurrentApp().Clipboard().Content())
 	})
 
@@ -70,27 +70,27 @@ func makeHomeScreen(w fyne.Window, onCallStart func(cfg call.Config)) fyne.Canva
 	peerCodeEntry.SetPlaceHolder("ip:port — from receiver's screen")
 
 	portEntry := widget.NewEntry()
-	portEntry.SetPlaceHolder("Listen port (default 7000)")
+	portEntry.SetPlaceHolder(T("home.listen_port"))
 
 	// ── Sections (shown/hidden based on link type + mode) ─────────────────────
-	telemostCard := widget.NewCard("", "Encryption", container.NewVBox(
-		widget.NewLabel("Contact (X25519):"),
+	telemostCard := widget.NewCard("", T("home.enc_card"), container.NewVBox(
+		widget.NewLabel(T("home.contact_x25519")),
 		x25519ContactSelect,
 	))
 
-	modeCard := widget.NewCard("", "Mode", container.NewVBox(
+	modeCard := widget.NewCard("", T("home.mode_card"), container.NewVBox(
 		modeSelect,
 	))
 
-	vkCallerCard := widget.NewCard("", "VK — Caller", container.NewVBox(
-		widget.NewLabel("Contact (RSA key):"),
+	vkCallerCard := widget.NewCard("", T("home.vk_caller_card"), container.NewVBox(
+		widget.NewLabel(T("home.contact_rsa")),
 		rsaContactSelect,
-		widget.NewLabel("Receiver code:"),
+		widget.NewLabel(T("home.receiver_code")),
 		peerCodeEntry,
 	))
 
-	vkReceiverCard := widget.NewCard("", "VK — Receiver", container.NewVBox(
-		widget.NewLabel("Listen port:"),
+	vkReceiverCard := widget.NewCard("", T("home.vk_receiver_card"), container.NewVBox(
+		widget.NewLabel(T("home.listen_port")),
 		portEntry,
 	))
 
@@ -123,10 +123,10 @@ func makeHomeScreen(w fyne.Window, onCallStart func(cfg call.Config)) fyne.Canva
 	updateVisibility()
 
 	// ── Start button ──────────────────────────────────────────────────────────
-	startBtn := widget.NewButtonWithIcon("Start call", theme.MediaPlayIcon(), func() {
+	startBtn := widget.NewButtonWithIcon(T("home.start_btn"), theme.MediaPlayIcon(), func() {
 		link := strings.TrimSpace(linkEntry.Text)
 		if link == "" {
-			dialog.ShowError(errorf("paste a call link first"), w)
+			dialog.ShowError(errorf(T("home.err_no_link")), w)
 			return
 		}
 
@@ -137,7 +137,7 @@ func makeHomeScreen(w fyne.Window, onCallStart func(cfg call.Config)) fyne.Canva
 			contact := x25519ContactSelect.Selected
 			if contact != "" && contact != noEncryptionOption {
 				if !keys.HasX25519Pair() {
-					dialog.ShowError(errorf("no X25519 key pair — generate one in Keys tab first"), w)
+					dialog.ShowError(errorf(T("home.err_no_x25519")), w)
 					return
 				}
 				contacts, err := keys.LoadX25519Contacts()
@@ -147,7 +147,7 @@ func makeHomeScreen(w fyne.Window, onCallStart func(cfg call.Config)) fyne.Canva
 				}
 				theirPub, ok := contacts[contact]
 				if !ok {
-					dialog.ShowError(errorf("contact not found"), w)
+					dialog.ShowError(errorf(T("home.err_no_contact")), w)
 					return
 				}
 				myPriv, err := keys.LoadX25519PrivateKey()
@@ -167,7 +167,7 @@ func makeHomeScreen(w fyne.Window, onCallStart func(cfg call.Config)) fyne.Canva
 
 		// VK TURN path
 		if !keys.HasKeyPair() {
-			dialog.ShowError(errorf("no RSA key pair — generate one in Keys tab first"), w)
+			dialog.ShowError(errorf(T("home.err_no_rsa")), w)
 			return
 		}
 
@@ -180,7 +180,7 @@ func makeHomeScreen(w fyne.Window, onCallStart func(cfg call.Config)) fyne.Canva
 		if mode == call.ModeCaller {
 			contact := rsaContactSelect.Selected
 			if contact == "" {
-				dialog.ShowError(errorf("select a contact whose RSA key to use"), w)
+				dialog.ShowError(errorf(T("home.err_select_rsa")), w)
 				return
 			}
 			contacts, err := keys.LoadContacts()
@@ -191,7 +191,7 @@ func makeHomeScreen(w fyne.Window, onCallStart func(cfg call.Config)) fyne.Canva
 			var ok bool
 			receiverPub, ok = contacts[contact]
 			if !ok {
-				dialog.ShowError(errorf("contact not found"), w)
+				dialog.ShowError(errorf(T("home.err_no_contact")), w)
 				return
 			}
 		}
@@ -215,10 +215,10 @@ func makeHomeScreen(w fyne.Window, onCallStart func(cfg call.Config)) fyne.Canva
 
 	return container.NewBorder(
 		nil,
-		container.NewPadded(startBtn),
+		container.NewPadded(container.NewPadded(startBtn)),
 		nil, nil,
 		container.NewVScroll(container.NewVBox(
-			widget.NewCard("", "Call link", linkRow),
+			widget.NewCard("", T("home.link_card"), linkRow),
 			modeCard,
 			telemostCard,
 			vkCallerCard,

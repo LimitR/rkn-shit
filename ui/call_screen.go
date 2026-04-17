@@ -20,7 +20,7 @@ import (
 // onEnd is called when the call finishes (user hangs up or remote end).
 func makeCallScreen(w fyne.Window, cfg call.Config, onEnd func()) fyne.CanvasObject {
 	// ── Status area ───────────────────────────────────────────────────────────
-	statusLabel := widget.NewLabel("Connecting…")
+	statusLabel := widget.NewLabel(T("call.connecting"))
 	statusLabel.Alignment = fyne.TextAlignCenter
 	statusLabel.TextStyle = fyne.TextStyle{Bold: true}
 
@@ -39,7 +39,7 @@ func makeCallScreen(w fyne.Window, cfg call.Config, onEnd func()) fyne.CanvasObj
 	codeLabel.Alignment = fyne.TextAlignCenter
 	codeLabel.Wrapping = fyne.TextWrapBreak
 
-	copyCodeBtn := widget.NewButtonWithIcon("Copy code", theme.ContentCopyIcon(), func() {
+	copyCodeBtn := widget.NewButtonWithIcon(T("call.copy_code"), theme.ContentCopyIcon(), func() {
 		code := codeLabel.Text
 		if code == "" {
 			return
@@ -48,7 +48,7 @@ func makeCallScreen(w fyne.Window, cfg call.Config, onEnd func()) fyne.CanvasObj
 	})
 	copyCodeBtn.Hide()
 
-	codeCard := widget.NewCard("", "Your code", container.NewVBox(codeLabel, copyCodeBtn))
+	codeCard := widget.NewCard("", T("call.your_code"), container.NewVBox(codeLabel, copyCodeBtn))
 	codeCard.Hide()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -65,50 +65,46 @@ func makeCallScreen(w fyne.Window, cfg call.Config, onEnd func()) fyne.CanvasObj
 	var muted atomic.Bool
 	cfg.Muted = &muted
 
-	// Show a dialog if the mic fails to open (call continues with silence).
 	cfg.OnMicError = func(err error) {
 		fyne.Do(func() {
-			micStatus.SetText("⚠ Микрофон недоступен — отправляется тишина")
-
+			micStatus.SetText(T("call.mic_unavail"))
 			detail := ""
 			if err != nil {
 				detail = err.Error() + "\n\n"
 			}
-			detail += "Если проблема в разрешении — откройте:\n" +
-				"Настройки → Приложения → rknshit-phone → Разрешения → Микрофон → Разрешить\n\n" +
-				"Затем перезапустите приложение и позвоните снова."
-			dialog.ShowInformation("Нет доступа к микрофону", detail, w)
+			detail += T("call.mic_err_msg")
+			dialog.ShowInformation(T("call.mic_err_title"), detail, w)
 		})
 	}
 
-	muteBtn := widget.NewButtonWithIcon("Mute", theme.VolumeUpIcon(), nil)
+	muteBtn := widget.NewButtonWithIcon(T("call.mute"), theme.VolumeUpIcon(), nil)
 	muteBtn.OnTapped = func() {
 		if muted.Load() {
 			muted.Store(false)
-			muteBtn.SetText("Mute")
+			muteBtn.SetText(T("call.mute"))
 			muteBtn.SetIcon(theme.VolumeUpIcon())
 			muteBtn.Importance = widget.MediumImportance
 		} else {
 			muted.Store(true)
-			muteBtn.SetText("Unmuted — tap to mute")
+			muteBtn.SetText(T("call.unmute"))
 			muteBtn.SetIcon(theme.VolumeMuteIcon())
 			muteBtn.Importance = widget.WarningImportance
 		}
 		muteBtn.Refresh()
 	}
 
-	hangupBtn := widget.NewButtonWithIcon("  Hang up  ", theme.MediaStopIcon(), func() {
+	hangupBtn := widget.NewButtonWithIcon(T("call.hangup"), theme.MediaStopIcon(), func() {
 		finish()
 	})
 	hangupBtn.Importance = widget.DangerImportance
 
 	stateText := map[string]string{
-		"connecting":  "Connecting…",
-		"waiting":     "Waiting for caller…",
-		"handshaking": "Establishing secure channel…",
-		"streaming":   "Call in progress",
-		"ended":       "Call ended",
-		"error":       "Error",
+		"connecting":  T("call.connecting"),
+		"waiting":     T("call.waiting"),
+		"handshaking": T("call.handshaking"),
+		"streaming":   T("call.streaming"),
+		"ended":       T("call.ended"),
+		"error":       T("call.error"),
 	}
 
 	eventC := make(chan call.Event, 32)
@@ -124,7 +120,7 @@ func makeCallScreen(w fyne.Window, cfg call.Config, onEnd func()) fyne.CanvasObj
 				statusLabel.SetText(text)
 
 				if ev.State == "error" {
-					detailLabel.SetText("Error: " + ev.Msg)
+					detailLabel.SetText(T("call.error") + ": " + ev.Msg)
 					spinner.Hide()
 				} else if ev.Msg != "" {
 					detailLabel.SetText(ev.Msg)
@@ -147,7 +143,7 @@ func makeCallScreen(w fyne.Window, cfg call.Config, onEnd func()) fyne.CanvasObj
 				if ev.State == "ended" || ev.State == "error" {
 					spinner.Hide()
 					muteBtn.Disable()
-					hangupBtn.SetText("Close")
+					hangupBtn.SetText(T("call.close"))
 					hangupBtn.Icon = theme.CancelIcon()
 					hangupBtn.Importance = widget.MediumImportance
 					hangupBtn.OnTapped = func() { finish() }
@@ -158,7 +154,7 @@ func makeCallScreen(w fyne.Window, cfg call.Config, onEnd func()) fyne.CanvasObj
 		fyne.Do(func() {
 			spinner.Hide()
 			muteBtn.Disable()
-			hangupBtn.SetText("Close")
+			hangupBtn.SetText(T("call.close"))
 			hangupBtn.Icon = theme.CancelIcon()
 			hangupBtn.Importance = widget.MediumImportance
 			hangupBtn.OnTapped = func() { finish() }
@@ -177,23 +173,23 @@ func makeCallScreen(w fyne.Window, cfg call.Config, onEnd func()) fyne.CanvasObj
 	}()
 
 	// ── Header info ───────────────────────────────────────────────────────────
-	modeText := "Caller"
+	modeText := T("call.caller")
 	if cfg.Mode == call.ModeReceiver {
-		modeText = "Receiver"
+		modeText = T("call.receiver")
 	}
 	transport := "VK"
 	if strings.Contains(cfg.Link, "telemost") {
 		transport = "Telemost"
 	}
-	encText := "Plain"
+	encText := T("call.plain")
 	if len(cfg.SharedKey) == 32 {
-		encText = "Encrypted (AES-256)"
+		encText = T("call.encrypted")
 	}
 
 	infoLabel := widget.NewLabel(fmt.Sprintf("%s  ·  %s  ·  %s", transport, modeText, encText))
 	infoLabel.Alignment = fyne.TextAlignCenter
 
-	encNote := widget.NewLabel("Note: encrypted audio only works between two instances of this app")
+	encNote := widget.NewLabel(T("call.enc_note"))
 	encNote.Importance = widget.LowImportance
 	encNote.Alignment = fyne.TextAlignCenter
 	encNote.Wrapping = fyne.TextWrapBreak
@@ -211,10 +207,12 @@ func makeCallScreen(w fyne.Window, cfg call.Config, onEnd func()) fyne.CanvasObj
 		micStatus,
 	))
 
-	return container.NewVBox(
-		statusCard,
-		codeCard,
-		muteBtn,
-		hangupBtn,
+	return container.NewBorder(
+		container.NewVBox(statusCard, codeCard),
+		container.NewVBox(
+			container.NewPadded(muteBtn),
+			container.NewPadded(hangupBtn),
+		),
+		nil, nil, nil,
 	)
 }

@@ -18,8 +18,6 @@ import (
 
 func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 	// ── Key selector (shared by encode and decode) ────────────────────────────
-	// "None" = no encryption (plaintext stego, anyone can extract the message).
-	// Any X25519 contact = AES-256-GCM encrypted with ECDH shared key.
 	const noKeyOption = "No encryption (plaintext embed)"
 	keySelect := widget.NewSelect([]string{noKeyOption}, nil)
 	keySelect.SetSelected(noKeyOption)
@@ -36,7 +34,6 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 	}
 	refreshKeyContacts()
 
-	// resolveKey returns the shared key for the current selection, or nil.
 	resolveKey := func() ([]byte, error) {
 		sel := keySelect.Selected
 		if sel == "" || sel == noKeyOption {
@@ -52,10 +49,10 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 	// ── Encode section ────────────────────────────────────────────────────────
 	var srcURI fyne.URI
 
-	srcLabel := widget.NewLabel("No image selected")
+	srcLabel := widget.NewLabel(T("stego.no_src"))
 	srcLabel.Wrapping = fyne.TextWrapBreak
 
-	pickSrcBtn := widget.NewButton("Choose source PNG…", func() {
+	pickSrcBtn := widget.NewButton(T("stego.pick_src"), func() {
 		fd := dialog.NewFileOpen(func(f fyne.URIReadCloser, err error) {
 			if err != nil || f == nil {
 				return
@@ -65,21 +62,23 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 			f.Close() //nolint:errcheck
 		}, w)
 		fd.SetFilter(storage.NewExtensionFileFilter([]string{".png"}))
+		fd.Resize(fyne.NewSize(600, 420))
 		fd.Show()
 	})
 
 	msgEntry := widget.NewMultiLineEntry()
-	msgEntry.SetPlaceHolder("Message to hide in image…")
+	msgEntry.SetPlaceHolder(T("stego.msg_placeholder"))
 	msgEntry.Wrapping = fyne.TextWrapBreak
+	msgEntry.SetMinRowsVisible(4)
 
-	encodeBtn := widget.NewButton("Encode & save output PNG…", func() {
+	encodeBtn := widget.NewButton(T("stego.encode_btn"), func() {
 		if srcURI == nil {
-			dialog.ShowError(errorf("choose a source PNG first"), w)
+			dialog.ShowError(errorf(T("stego.err_no_src")), w)
 			return
 		}
 		msg := strings.TrimSpace(msgEntry.Text)
 		if msg == "" {
-			dialog.ShowError(errorf("message is empty"), w)
+			dialog.ShowError(errorf(T("stego.err_no_msg")), w)
 			return
 		}
 		key, err := resolveKey()
@@ -88,7 +87,6 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 			return
 		}
 
-		// Read source image.
 		r, err := storage.Reader(srcURI)
 		if err != nil {
 			dialog.ShowError(fmt.Errorf("open source: %w", err), w)
@@ -105,7 +103,6 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 
 		encoded := buf.Bytes()
 
-		// Let user pick save location.
 		fd := dialog.NewFileSave(func(f fyne.URIWriteCloser, err error) {
 			if err != nil || f == nil {
 				return
@@ -116,25 +113,26 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 				dialog.ShowError(fmt.Errorf("write: %w", werr), w)
 				return
 			}
-			encLabel := "plaintext"
+			encLabel := T("stego.done_plain")
 			if key != nil {
-				encLabel = "AES-256-GCM encrypted"
+				encLabel = T("stego.done_enc")
 			}
-			dialog.ShowInformation("Done",
-				fmt.Sprintf("Message hidden (%s).\nFile saved.", encLabel), w)
+			dialog.ShowInformation("Done", fmt.Sprintf(T("stego.done_msg"), encLabel), w)
 		}, w)
 		fd.SetFilter(storage.NewExtensionFileFilter([]string{".png"}))
 		fd.SetFileName("output_stego.png")
+		fd.Resize(fyne.NewSize(600, 420))
 		fd.Show()
 	})
+	encodeBtn.Importance = widget.HighImportance
 
 	// ── Decode section ────────────────────────────────────────────────────────
 	var decURI fyne.URI
 
-	decLabel := widget.NewLabel("No image selected")
+	decLabel := widget.NewLabel(T("stego.no_dec"))
 	decLabel.Wrapping = fyne.TextWrapBreak
 
-	pickDecBtn := widget.NewButton("Choose stego PNG…", func() {
+	pickDecBtn := widget.NewButton(T("stego.pick_dec"), func() {
 		fd := dialog.NewFileOpen(func(f fyne.URIReadCloser, err error) {
 			if err != nil || f == nil {
 				return
@@ -144,17 +142,19 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 			f.Close() //nolint:errcheck
 		}, w)
 		fd.SetFilter(storage.NewExtensionFileFilter([]string{".png"}))
+		fd.Resize(fyne.NewSize(600, 420))
 		fd.Show()
 	})
 
 	resultEntry := widget.NewMultiLineEntry()
-	resultEntry.SetPlaceHolder("Extracted message will appear here…")
+	resultEntry.SetPlaceHolder(T("stego.result_placeholder"))
 	resultEntry.Wrapping = fyne.TextWrapBreak
+	resultEntry.SetMinRowsVisible(4)
 	resultEntry.Disable()
 
-	decodeBtn := widget.NewButton("Decode hidden message", func() {
+	decodeBtn := widget.NewButton(T("stego.decode_btn"), func() {
 		if decURI == nil {
-			dialog.ShowError(errorf("choose a stego PNG first"), w)
+			dialog.ShowError(errorf(T("stego.err_no_dec")), w)
 			return
 		}
 		key, err := resolveKey()
@@ -178,8 +178,9 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 		resultEntry.SetText(msg)
 		resultEntry.Disable()
 	})
+	decodeBtn.Importance = widget.HighImportance
 
-	copyResultBtn := widget.NewButton("Copy extracted message", func() {
+	copyResultBtn := widget.NewButton(T("stego.copy_result"), func() {
 		if t := resultEntry.Text; t != "" {
 			fyne.CurrentApp().Clipboard().SetContent(t)
 		}
@@ -187,12 +188,12 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 
 	// ── Layout ────────────────────────────────────────────────────────────────
 	keyRow := container.NewVBox(
-		widget.NewRichTextFromMarkdown("**Encryption key (X25519 contact)**"),
+		widget.NewRichTextFromMarkdown(T("stego.key_label")),
 		keySelect,
 	)
 
 	encodeSection := container.NewVBox(
-		widget.NewRichTextFromMarkdown("### Encode — hide message in PNG"),
+		widget.NewRichTextFromMarkdown(T("stego.encode_header")),
 		container.NewBorder(nil, nil, nil, pickSrcBtn, srcLabel),
 		msgEntry,
 		encodeBtn,
@@ -200,7 +201,7 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 
 	decodeSection := container.NewVBox(
 		widget.NewSeparator(),
-		widget.NewRichTextFromMarkdown("### Decode — extract from PNG"),
+		widget.NewRichTextFromMarkdown(T("stego.decode_header")),
 		container.NewBorder(nil, nil, nil, pickDecBtn, decLabel),
 		decodeBtn,
 		resultEntry,
@@ -208,9 +209,9 @@ func makeStegoScreen(w fyne.Window) fyne.CanvasObject {
 	)
 
 	return container.NewVScroll(container.NewVBox(
-		keyRow,
+		container.NewPadded(keyRow),
 		widget.NewSeparator(),
-		encodeSection,
-		decodeSection,
+		container.NewPadded(encodeSection),
+		container.NewPadded(decodeSection),
 	))
 }
